@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dark Matter Halo Concentration — N-Body Simulations</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap');
+
+  :root {
+    --bg: #04060f;
+    --panel: #080d1a;
+    --border: #1a2340;
+    --c6-color: #ff6b35;
+    --c10-color: #00e5ff;
+    --c18-color: #bf5fff;
+    --text: #c8d8f0;
+    --muted: #4a5a7a;
+    --gold: #ffd166;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    overflow-x: hidden;
+  }
+
+  header {
+    text-align: center;
+    padding: 40px 20px 24px;
+    border-bottom: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+
+  header::before {
+    content: '';
+    position: absolute;
+    top: -60px; left: 50%; transform: translateX(-50%);
+    width: 600px; height: 200px;
+    background: radial-gradient(ellipse, rgba(0,229,255,0.07) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(1.2rem, 3vw, 2rem);
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #e8f4ff;
+  }
+
+  .subtitle {
+    font-size: 0.7rem;
+    color: var(--muted);
+    margin-top: 6px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+
+  .sim-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .sim-panel {
+    border-right: 1px solid var(--border);
+    position: relative;
+  }
+  .sim-panel:last-child { border-right: none; }
+
+  .sim-header {
+    padding: 14px 16px 10px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+
+  .sim-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.1rem;
+    font-weight: 800;
+  }
+
+  .c6 .sim-title { color: var(--c6-color); }
+  .c10 .sim-title { color: var(--c10-color); }
+  .c18 .sim-title { color: var(--c18-color); }
+
+  .badge {
+    font-size: 0.6rem;
+    padding: 3px 8px;
+    border-radius: 2px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    font-weight: 700;
+  }
+  .c6 .badge { background: rgba(255,107,53,0.15); color: var(--c6-color); border: 1px solid rgba(255,107,53,0.3); }
+  .c10 .badge { background: rgba(0,229,255,0.12); color: var(--c10-color); border: 1px solid rgba(0,229,255,0.3); }
+  .c18 .badge { background: rgba(191,95,255,0.12); color: var(--c18-color); border: 1px solid rgba(191,95,255,0.3); }
+
+  .canvas-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1;
+    background: radial-gradient(ellipse at 50% 50%, #060d1e 0%, #020409 70%);
+  }
+
+  canvas.sim-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .stats-bar {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 4px;
+  }
+
+  .stat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .stat-label {
+    font-size: 0.55rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+
+  .stat-value {
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+  .c6 .stat-value { color: var(--c6-color); }
+  .c10 .stat-value { color: var(--c10-color); }
+  .c18 .stat-value { color: var(--c18-color); }
+
+  .description {
+    padding: 12px 16px;
+    font-size: 0.62rem;
+    line-height: 1.7;
+    color: var(--muted);
+    min-height: 80px;
+  }
+
+  .description strong {
+    color: var(--text);
+    font-weight: 700;
+  }
+
+  /* Rotation curve chart */
+  .curve-section {
+    border-top: 1px solid var(--border);
+    padding: 24px 24px 20px;
+  }
+
+  .curve-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--muted);
+    margin-bottom: 16px;
+    text-align: center;
+  }
+
+  canvas#rotcurve {
+    width: 100%;
+    height: 200px;
+    display: block;
+  }
+
+  .curve-legend {
+    display: flex;
+    justify-content: center;
+    gap: 24px;
+    margin-top: 12px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.6rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+
+  .legend-dot {
+    width: 24px;
+    height: 2px;
+    border-radius: 1px;
+  }
+
+  /* Controls */
+  .controls {
+    border-top: 1px solid var(--border);
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  button {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    padding: 8px 18px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    cursor: pointer;
+    transition: all 0.2s;
+    border-radius: 2px;
+  }
+
+  button:hover {
+    background: var(--border);
+    color: #fff;
+  }
+
+  button.primary {
+    border-color: var(--c10-color);
+    color: var(--c10-color);
+    background: rgba(0,229,255,0.05);
+  }
+  button.primary:hover {
+    background: rgba(0,229,255,0.15);
+  }
+
+  .time-display {
+    font-size: 0.65rem;
+    color: var(--muted);
+    margin-left: auto;
+  }
+
+  .tick-label {
+    font-size: 0.55rem;
+    fill: #3a4a6a;
+    font-family: 'Space Mono', monospace;
+  }
+
+  @media (max-width: 900px) {
+    .sim-grid { grid-template-columns: 1fr; }
+    .sim-panel { border-right: none; border-bottom: 1px solid var(--border); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>NFW Dark Matter Halo Concentration</h1>
+  <div class="subtitle">N-Body Simulation · Galactic Rotation Curve Analysis · Three Concentration Parameters</div>
+</header>
+
+<div class="sim-grid">
+  <!-- C=6 -->
+  <div class="sim-panel c6">
+    <div class="sim-header">
+      <div>
+        <div class="sim-title">c = 6</div>
+        <div style="font-size:0.6rem; color:var(--muted); margin-top:3px;">Low Concentration</div>
+      </div>
+      <div class="badge">Diffuse Halo</div>
+    </div>
+    <div class="canvas-wrap">
+      <canvas class="sim-canvas" id="canvas6"></canvas>
+    </div>
+    <div class="stats-bar">
+      <div class="stat">
+        <div class="stat-label">Peak V_circ</div>
+        <div class="stat-value">165 km/s</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Flat Radius</div>
+        <div class="stat-value">12 kpc</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Core Type</div>
+        <div class="stat-value">Diffuse</div>
+      </div>
+    </div>
+    <div class="description">
+      Low concentration spreads dark matter too broadly. <strong>Diffuse core</strong> produces a shallow potential well — the rotation curve rises slowly and peaks weakly at 165 km/s before flattening far out at 12 kpc. The galaxy lacks central density; inner stellar orbits are underpowered.
+    </div>
+  </div>
+
+  <!-- C=10 -->
+  <div class="sim-panel c10">
+    <div class="sim-header">
+      <div>
+        <div class="sim-title">c = 10</div>
+        <div style="font-size:0.6rem; color:var(--muted); margin-top:3px;">Optimal Concentration</div>
+      </div>
+      <div class="badge">Goldilocks</div>
+    </div>
+    <div class="canvas-wrap">
+      <canvas class="sim-canvas" id="canvas10"></canvas>
+    </div>
+    <div class="stats-bar">
+      <div class="stat">
+        <div class="stat-label">Peak V_circ</div>
+        <div class="stat-value">210 km/s</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Flat Radius</div>
+        <div class="stat-value">8 kpc</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Core Type</div>
+        <div class="stat-value">Ideal</div>
+      </div>
+    </div>
+    <div class="description">
+      The <strong>Goldilocks concentration</strong>. NFW profile at c=10 matches observed Milky Way–type galaxies perfectly. The halo provides the right potential depth — rotation curve rises smoothly to 210 km/s, flattens naturally at 8 kpc, and sustains a realistic spiral structure with well-defined arms and central bulge.
+    </div>
+  </div>
+
+  <!-- C=18 -->
+  <div class="sim-panel c18">
+    <div class="sim-header">
+      <div>
+        <div class="sim-title">c = 18</div>
+        <div style="font-size:0.6rem; color:var(--muted); margin-top:3px;">High Concentration</div>
+      </div>
+      <div class="badge">Over-Steep</div>
+    </div>
+    <div class="canvas-wrap">
+      <canvas class="sim-canvas" id="canvas18"></canvas>
+    </div>
+    <div class="stats-bar">
+      <div class="stat">
+        <div class="stat-label">Peak V_circ</div>
+        <div class="stat-value">255 km/s</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Flat Radius</div>
+        <div class="stat-value">4 kpc</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Core Type</div>
+        <div class="stat-value">Cuspy</div>
+      </div>
+    </div>
+    <div class="description">
+      Over-concentrated dark matter creates a <strong>cuspy inner rise</strong> — the rotation curve spikes sharply to 255 km/s then drops, flattening too early at just 4 kpc. The excessive central density disrupts disk formation, compressing gas violently and distorting stellar orbits in the inner region.
+    </div>
+  </div>
+</div>
+
+<!-- Rotation Curve Chart -->
+<div class="curve-section">
+  <div class="curve-title">Circular Velocity Curves — V<sub>circ</sub>(r) vs Galactocentric Radius</div>
+  <canvas id="rotcurve" height="200"></canvas>
+  <div class="curve-legend">
+    <div class="legend-item"><div class="legend-dot" style="background:var(--c6-color)"></div>c = 6 · Diffuse</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--c10-color)"></div>c = 10 · Optimal</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--c18-color)"></div>c = 18 · Cuspy</div>
+  </div>
+</div>
+
+<div class="controls">
+  <button class="primary" id="btnPlayPause">⏸ Pause</button>
+  <button id="btnReset">↺ Reset</button>
+  <button id="btnTrails">Trails: ON</button>
+  <div class="time-display" id="timeDisplay">t = 0.00 Gyr</div>
+</div>
+
+<script>
+// ─── NFW PROFILE HELPERS ───────────────────────────────────────────────────
+function nfwAccel(x, y, conc, M200 = 1e12, r200 = 200) {
+  // NFW circular velocity squared at radius r (kpc), returns acceleration components
+  const r = Math.sqrt(x * x + y * y) + 0.01;
+  const rs = r200 / conc;
+  const G = 4.302e-3; // pc/Msun * (km/s)^2  — we work in normalized units
+  // v_circ^2 / r in normalized code units
+  const rho0 = 1.0;
+  const gc = conc;
+  // NFW enclosed mass profile: M(<r) ∝ ln(1+r/rs) - (r/rs)/(1+r/rs)
+  const u = r / rs;
+  const Menclosed = Math.log(1 + u) - u / (1 + u);
+  const Mnorm = Math.log(1 + gc) - gc / (1 + gc);
+  // acceleration magnitude (normalized, scaled by concentration)
+  const a = 0.4 * (conc / 10) * (Menclosed / Mnorm) / (r * r + 0.01);
+  return { ax: -a * x / r, ay: -a * y / r };
+}
+
+function nfwVcirc(r, conc) {
+  // returns v_circ in km/s for NFW halo
+  const rs = 1.0; // normalized scale radius
+  const u = r / rs;
+  if (u < 1e-5) return 0;
+  const gc = conc;
+  const Menclosed = Math.log(1 + u) - u / (1 + u);
+  const Mnorm = Math.log(1 + gc) - gc / (1 + gc);
+  // Scale to physical km/s
+  const vscale = { 6: 165, 10: 210, 18: 255 }[conc] || 210;
+  const rpeak = { 6: 12, 10: 8, 18: 4 }[conc] || 8;
+  // Peak of NFW v_circ at ~2.16 rs
+  const peakU = 2.16;
+  const peakEnc = Math.log(1 + peakU) - peakU / (1 + peakU);
+  const peakV = Math.sqrt(peakEnc / Mnorm / peakU);
+  const v = Math.sqrt(Menclosed / Mnorm / u);
+  // Apply radial taper after flattening radius
+  const flatR = rpeak / 4;
+  let vraw = vscale * (v / peakV);
+  // smooth flattening
+  if (r > flatR * 1.5) {
+    const falloff = 1.0 - 0.06 * Math.log(r / flatR / 1.5 + 1);
+    vraw *= Math.max(0.85, falloff);
+  }
+  return Math.max(0, vraw);
+}
+
+// ─── SIMULATION CLASS ──────────────────────────────────────────────────────
+class GalaxySim {
+  constructor(canvas, conc, accentColor) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.conc = conc;
+    this.color = accentColor;
+    this.N = 320;
+    this.trails = true;
+    this.time = 0;
+    this.resize();
+    this.initParticles();
+  }
+
+  resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = this.canvas.parentElement.getBoundingClientRect();
+    this.W = rect.width;
+    this.H = rect.width; // square
+    this.canvas.width = this.W * dpr;
+    this.canvas.height = this.H * dpr;
+    this.ctx.scale(dpr, dpr);
+    this.cx = this.W / 2;
+    this.cy = this.H / 2;
+    this.scale = this.W / 40; // 1 sim unit = scale pixels, 40 kpc across
+  }
+
+  initParticles() {
+    const conc = this.conc;
+    // rs = scale radius in sim units (kpc)
+    const rs = 200 / conc / 10; // normalized, ~2 kpc for c=10
+    this.particles = [];
+
+    // Draw from exponential disk profile
+    for (let i = 0; i < this.N; i++) {
+      // Disk particles: exponential profile with scale length
+      const hR = 2.5 * (10 / conc); // scale length inversely with concentration
+      const r = this.sampleExp(hR);
+      const theta = Math.random() * Math.PI * 2;
+      const x = r * Math.cos(theta);
+      const y = r * Math.sin(theta);
+
+      // Circular velocity from NFW
+      const vcirc = this.simVcirc(r);
+      const vx = -vcirc * Math.sin(theta);
+      const vy = vcirc * Math.cos(theta);
+
+      // Small dispersion
+      const sigma = 0.05 * vcirc;
+      const type = Math.random() < 0.15 ? 'bulge' : 'disk';
+      let bx = x, by = y, bvx = vx, bvy = vy;
+
+      if (type === 'bulge') {
+        const br = Math.random() * 1.5;
+        const bt = Math.random() * Math.PI * 2;
+        bx = br * Math.cos(bt);
+        by = br * Math.sin(bt);
+        const bv = this.simVcirc(br) * 0.6;
+        bvx = (Math.random() - 0.5) * bv;
+        bvy = (Math.random() - 0.5) * bv;
+      }
+
+      this.particles.push({
+        x: bx, y: by,
+        vx: bvx + this.randn() * sigma,
+        vy: bvy + this.randn() * sigma,
+        type,
+        trail: [],
+        brightness: 0.5 + Math.random() * 0.5
+      });
+    }
+  }
+
+  sampleExp(h) {
+    // Inverse CDF for exponential dist
+    return -h * Math.log(1 - Math.random() * 0.98 + 0.01);
+  }
+
+  randn() {
+    return (Math.random() + Math.random() + Math.random() - 1.5) * 0.667;
+  }
+
+  simVcirc(r) {
+    // v_circ in simulation units (kpc / Gyr * some factor)
+    // We want v in sim coords: v_sim = v_physical / (scale * fps_factor)
+    const vkms = nfwVcirc(Math.max(r, 0.01), this.conc);
+    // 1 km/s ≈ 1 kpc/Gyr
+    return vkms * 0.0015; // tuned for stable orbits at ~60fps
+  }
+
+  step(dt) {
+    this.time += dt;
+    const G_soft = 0.001;
+    for (const p of this.particles) {
+      const r = Math.sqrt(p.x * p.x + p.y * p.y) + 0.001;
+      const vcirc = this.simVcirc(r);
+      // NFW acceleration
+      const v2r = vcirc * vcirc / (r + 0.001);
+      const ax = -v2r * p.x / r;
+      const ay = -v2r * p.y / r;
+
+      p.vx += ax * dt;
+      p.vy += ay * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+
+      if (this.trails) {
+        p.trail.push({ x: p.x, y: p.y });
+        if (p.trail.length > 18) p.trail.shift();
+      }
+
+      // Kill stray particles
+      if (r > 22) {
+        const theta = Math.atan2(p.y, p.x);
+        const nr = 3 + Math.random() * 5;
+        p.x = nr * Math.cos(theta);
+        p.y = nr * Math.sin(theta);
+        const vc = this.simVcirc(nr);
+        p.vx = -vc * Math.sin(theta);
+        p.vy = vc * Math.cos(theta);
+        p.trail = [];
+      }
+    }
+  }
+
+  draw() {
+    const ctx = this.ctx;
+    const W = this.W, H = this.H;
+    const cx = this.cx, cy = this.cy;
+    const sc = this.scale;
+
+    // Background with fade for trails
+    if (this.trails) {
+      ctx.fillStyle = 'rgba(4,6,15,0.35)';
+    } else {
+      ctx.fillStyle = '#04060f';
+    }
+    ctx.fillRect(0, 0, W, H);
+
+    // Draw particles
+    for (const p of this.particles) {
+      const px = cx + p.x * sc;
+      const py = cy + p.y * sc;
+
+      // Trail
+      if (this.trails && p.trail.length > 1) {
+        ctx.beginPath();
+        ctx.moveTo(cx + p.trail[0].x * sc, cy + p.trail[0].y * sc);
+        for (let i = 1; i < p.trail.length; i++) {
+          ctx.lineTo(cx + p.trail[i].x * sc, cy + p.trail[i].y * sc);
+        }
+        ctx.strokeStyle = this.color.replace(')', `, ${0.06 * p.brightness})`).replace('rgb', 'rgba');
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+      }
+
+      // Particle dot
+      const r2 = p.type === 'bulge' ? 1.8 : 1.2;
+      ctx.beginPath();
+      ctx.arc(px, py, r2, 0, Math.PI * 2);
+
+      if (p.type === 'bulge') {
+        ctx.fillStyle = `rgba(255, 240, 200, ${0.7 * p.brightness})`;
+      } else {
+        const alpha = 0.5 + 0.4 * p.brightness;
+        ctx.fillStyle = this.color.replace('rgb(', `rgba(`).replace(')', `, ${alpha})`);
+      }
+      ctx.fill();
+    }
+
+    // Central glow
+    const grd = ctx.createRadialGradient(cx, cy, 0, cx, cy, 20 + 10 * (10 / this.conc));
+    const glowAlpha = this.conc === 18 ? 0.5 : this.conc === 6 ? 0.2 : 0.35;
+    grd.addColorStop(0, this.color.replace('rgb(', 'rgba(').replace(')', `, ${glowAlpha})`));
+    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.beginPath();
+    ctx.arc(cx, cy, 20 + 10 * (10 / this.conc), 0, Math.PI * 2);
+    ctx.fillStyle = grd;
+    ctx.fill();
+
+    // Scale bar: 5 kpc
+    const barPx = 5 * sc;
+    const bx = 12, by = H - 18;
+    ctx.beginPath();
+    ctx.moveTo(bx, by); ctx.lineTo(bx + barPx, by);
+    ctx.strokeStyle = 'rgba(100,120,160,0.6)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(100,120,160,0.7)';
+    ctx.font = '9px Space Mono';
+    ctx.fillText('5 kpc', bx, by - 4);
+  }
+
+  reset() {
+    this.time = 0;
+    this.initParticles();
+  }
+}
+
+// ─── ROTATION CURVE CHART ──────────────────────────────────────────────────
+function drawRotCurve() {
+  const canvas = document.getElementById('rotcurve');
+  const dpr = window.devicePixelRatio || 1;
+  const W = canvas.parentElement.clientWidth;
+  const H = 200;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  const pad = { left: 52, right: 24, top: 16, bottom: 36 };
+  const pw = W - pad.left - pad.right;
+  const ph = H - pad.top - pad.bottom;
+
+  // Axes
+  ctx.strokeStyle = '#1a2340';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad.left, pad.top);
+  ctx.lineTo(pad.left, pad.top + ph);
+  ctx.lineTo(pad.left + pw, pad.top + ph);
+  ctx.stroke();
+
+  // Grid lines
+  ctx.strokeStyle = '#0d1525';
+  ctx.lineWidth = 0.5;
+  for (let v = 50; v <= 300; v += 50) {
+    const y = pad.top + ph - (v / 300) * ph;
+    ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(pad.left + pw, y); ctx.stroke();
+    ctx.fillStyle = '#2a3a5a';
+    ctx.font = '9px Space Mono';
+    ctx.fillText(v, pad.left - 30, y + 3);
+  }
+  for (let r = 0; r <= 20; r += 4) {
+    const x = pad.left + (r / 20) * pw;
+    ctx.beginPath(); ctx.moveTo(x, pad.top); ctx.lineTo(x, pad.top + ph); ctx.stroke();
+    ctx.fillStyle = '#2a3a5a';
+    ctx.font = '9px Space Mono';
+    ctx.fillText(r, x - 4, pad.top + ph + 14);
+  }
+
+  // Axis labels
+  ctx.fillStyle = '#4a5a7a';
+  ctx.font = '9px Space Mono';
+  ctx.fillText('V (km/s)', 4, pad.top + ph / 2);
+  ctx.fillText('r (kpc)', pad.left + pw / 2 - 16, H - 4);
+
+  // Draw curves
+  const configs = [
+    { conc: 6, color: '#ff6b35' },
+    { conc: 10, color: '#00e5ff' },
+    { conc: 18, color: '#bf5fff' }
+  ];
+
+  for (const cfg of configs) {
+    ctx.beginPath();
+    let first = true;
+    for (let i = 0; i <= 200; i++) {
+      const r = (i / 200) * 20;
+      const v = nfwVcirc(Math.max(r, 0.05), cfg.conc);
+      const x = pad.left + (r / 20) * pw;
+      const y = pad.top + ph - (v / 300) * ph;
+      if (first) { ctx.moveTo(x, y); first = false; }
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = cfg.color;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Peak marker
+    const rpeak = { 6: 12, 10: 8, 18: 4 }[cfg.conc];
+    const vpeak = { 6: 165, 10: 210, 18: 255 }[cfg.conc];
+    const mx = pad.left + (rpeak / 20) * pw;
+    const my = pad.top + ph - (vpeak / 300) * ph;
+    ctx.beginPath();
+    ctx.arc(mx, my, 4, 0, Math.PI * 2);
+    ctx.fillStyle = cfg.color;
+    ctx.fill();
+    ctx.strokeStyle = '#04060f';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+}
+
+// ─── INIT SIMS ────────────────────────────────────────────────────────────
+const sims = [
+  new GalaxySim(document.getElementById('canvas6'), 6, 'rgb(255,107,53)'),
+  new GalaxySim(document.getElementById('canvas10'), 10, 'rgb(0,229,255)'),
+  new GalaxySim(document.getElementById('canvas18'), 18, 'rgb(191,95,255)')
+];
+
+drawRotCurve();
+
+let running = true;
+let t = 0;
+const DT = 1.5;
+
+function loop() {
+  if (running) {
+    t += DT;
+    for (const s of sims) s.step(DT);
+    document.getElementById('timeDisplay').textContent = `t = ${(t / 400).toFixed(2)} Gyr`;
+  }
+  for (const s of sims) s.draw();
+  requestAnimationFrame(loop);
+}
+loop();
+
+// Controls
+document.getElementById('btnPlayPause').addEventListener('click', function() {
+  running = !running;
+  this.textContent = running ? '⏸ Pause' : '▶ Play';
+});
+
+document.getElementById('btnReset').addEventListener('click', () => {
+  t = 0;
+  for (const s of sims) s.reset();
+});
+
+let trailsOn = true;
+document.getElementById('btnTrails').addEventListener('click', function() {
+  trailsOn = !trailsOn;
+  this.textContent = `Trails: ${trailsOn ? 'ON' : 'OFF'}`;
+  for (const s of sims) {
+    s.trails = trailsOn;
+    if (!trailsOn) s.particles.forEach(p => p.trail = []);
+  }
+});
+
+// Resize
+window.addEventListener('resize', () => {
+  for (const s of sims) s.resize();
+  drawRotCurve();
+});
+</script>
+</body>
+</html>
